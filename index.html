@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shell Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --shell-width: 170px;
+      --shell-height: 210px;
+      --prize-width: 120px;
+      --table-width: min(1100px, 94vw);
+      --table-height: 250px;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      min-height: 100vh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(255, 180, 80, 0.12), transparent 24%),
+        radial-gradient(circle at 82% 22%, rgba(255, 90, 90, 0.1), transparent 20%),
+        linear-gradient(to bottom, #0f1118 0%, #1a2230 35%, #151a22 60%, #101317 100%);
+      color: #fff;
+      position: relative;
+    }
+
+    .city-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .building {
+      position: absolute;
+      bottom: 190px;
+      background: linear-gradient(to bottom, #141822, #0c0f15);
+      border-top: 2px solid rgba(255,255,255,0.05);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.03);
+    }
+
+    .building::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        repeating-linear-gradient(to right, transparent 0 14px, rgba(255, 214, 120, 0.08) 14px 22px, transparent 22px 38px),
+        repeating-linear-gradient(to bottom, transparent 0 14px, rgba(255, 214, 120, 0.09) 14px 22px, transparent 22px 40px);
+      opacity: 0.7;
+      mix-blend-mode: screen;
+    }
+
+    .b1 { left: 0; width: 18vw; height: 40vh; }
+    .b2 { left: 14vw; width: 12vw; height: 55vh; }
+    .b3 { left: 24vw; width: 15vw; height: 34vh; }
+    .b4 { left: 37vw; width: 14vw; height: 62vh; }
+    .b5 { left: 49vw; width: 12vw; height: 44vh; }
+    .b6 { left: 58vw; width: 16vw; height: 57vh; }
+    .b7 { left: 72vw; width: 11vw; height: 36vh; }
+    .b8 { left: 80vw; width: 20vw; height: 50vh; }
+
+    .street-glow {
+      position: absolute;
+      left: 50%;
+      bottom: 105px;
+      transform: translateX(-50%);
+      width: 900px;
+      height: 180px;
+      background: radial-gradient(circle, rgba(255,190,110,0.16), transparent 60%);
+      filter: blur(25px);
+    }
+
+    .road {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 240px;
+      background:
+        linear-gradient(to bottom, rgba(255,255,255,0.03), transparent 18%),
+        linear-gradient(to top, #191c21 0%, #0f1115 100%);
+    }
+
+    .road::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translateX(-50%);
+      width: 8px;
+      height: 100%;
+      background:
+        repeating-linear-gradient(to bottom, rgba(255, 220, 120, 0.85) 0 26px, transparent 26px 54px);
+      opacity: 0.65;
+    }
+
+    .road::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(to right, transparent 0 20%, rgba(255,255,255,0.03) 50%, transparent 80%),
+        radial-gradient(circle at 50% 10%, rgba(255,255,255,0.05), transparent 50%);
+      opacity: 0.45;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      overflow: hidden;
+    }
+
+    .congrats {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px) scale(0.85);
+      opacity: 0;
+      font-size: clamp(34px, 6vw, 76px);
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #fff;
+      text-transform: uppercase;
+      text-shadow:
+        0 0 12px rgba(255,255,255,0.25),
+        0 8px 28px rgba(0,0,0,0.55),
+        0 0 36px rgba(255,193,72,0.35);
+      transition: all 0.7s cubic-bezier(0.2, 0.9, 0.2, 1);
+      white-space: nowrap;
+    }
+
+    .overlay.show .congrats {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .confetti {
+      position: absolute;
+      width: 12px;
+      height: 22px;
+      border-radius: 4px;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    @keyframes confettiBurst {
+      0% {
+        opacity: 0;
+        transform: translate(0, 0) rotate(0deg) scale(0.7);
+      }
+      10% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 1;
+        transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1);
+      }
+    }
+
+    .app {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 20px 20px 34px;
+    }
+
+    .stage {
+      position: relative;
+      width: var(--table-width);
+      height: 470px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .table {
+      position: absolute;
+      bottom: 62px;
+      width: 100%;
+      height: var(--table-height);
+      border-radius: 30px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02)),
+        linear-gradient(135deg, #2e1b12, #4b2817 40%, #24140d 100%);
+      box-shadow:
+        0 20px 60px rgba(0,0,0,0.45),
+        inset 0 2px 0 rgba(255,255,255,0.08),
+        inset 0 -8px 25px rgba(0,0,0,0.3);
+      border: 1px solid rgba(255,255,255,0.08);
+      overflow: hidden;
+    }
+
+    .table::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,0.02) 0 8px, transparent 8px 18px);
+      opacity: 0.5;
+    }
+
+    .game-area {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 100px;
+      height: 270px;
+    }
+
+    .shell {
+      position: absolute;
+      bottom: 0;
+      width: var(--shell-width);
+      height: 270px;
+      transform: translateX(-50%);
+      cursor: pointer;
+      user-select: none;
+      transition:
+        left 0.55s ease,
+        bottom 0.55s ease,
+        transform 0.35s ease,
+        opacity 0.35s ease;
+    }
+
+    .shell.disabled {
+      pointer-events: none;
+      cursor: default;
+    }
+
+    .shell:hover {
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    .shell.revealed:hover,
+    .shell.prize-launch:hover {
+      transform: translateX(-50%);
+    }
+
+    .shell.lift {
+      bottom: 18px;
+    }
+
+    .prize {
+      position: absolute;
+      left: 50%;
+      bottom: 24px;
+      width: var(--prize-width);
+      max-height: 135px;
+      object-fit: contain;
+      transform: translateX(-50%) translateY(35px) scale(0.84);
+      opacity: 0;
+      transition: all 0.55s ease;
+      z-index: 1;
+      filter: drop-shadow(0 14px 24px rgba(0,0,0,0.45));
+      pointer-events: none;
+      border-radius: 12px;
+    }
+
+    .prize.airpods {
+      width: 105px;
+      max-height: 112px;
+    }
+
+    .prize.airpods-pro {
+      width: 105px;
+      max-height: 120px;
+    }
+
+    .cup {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: var(--shell-width);
+      height: var(--shell-height);
+      object-fit: contain;
+      transform: translateX(-50%);
+      transition: transform 0.55s ease, opacity 0.35s ease;
+      z-index: 2;
+      filter: drop-shadow(0 12px 18px rgba(0,0,0,0.35));
+      pointer-events: none;
+    }
+
+    .shell.revealed .cup {
+      transform: translateX(-50%) translateY(-120px);
+    }
+
+    .shell.revealed .prize {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-10px) scale(1);
+    }
+
+    .shell.prize-launch {
+      z-index: 30;
+    }
+
+    .shell.prize-launch .cup {
+      opacity: 0;
+    }
+
+    .shell.prize-launch .prize {
+      position: fixed;
+      left: 50%;
+      top: 52%;
+      bottom: auto;
+      width: min(34vw, 330px);
+      max-height: none;
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.65);
+      transition: all 0.9s cubic-bezier(0.2, 0.9, 0.2, 1);
+      z-index: 50;
+      filter:
+        drop-shadow(0 24px 38px rgba(0,0,0,0.45))
+        drop-shadow(0 0 40px rgba(255,255,255,0.15));
+    }
+
+    .shell.prize-launch .prize.airpods {
+      width: min(30vw, 266px);
+    }
+
+    .shell.prize-launch .prize.airpods-pro {
+      width: min(30vw, 280px);
+    }
+
+    .controls {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    button {
+      border: none;
+      padding: 15px 34px;
+      border-radius: 14px;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+      transition: transform 0.18s ease, opacity 0.18s ease, background 0.25s ease;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    #startBtn {
+      background: linear-gradient(135deg, #ffcf58, #ff8f2b);
+      color: #181818;
+    }
+
+    #resetBtn {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(6px);
+    }
+
+    .status {
+      min-height: 26px;
+      margin-top: 12px;
+      text-align: center;
+      font-size: 18px;
+      color: rgba(255,255,255,0.92);
+      text-shadow: 0 2px 10px rgba(0,0,0,0.4);
+    }
+
+    @media (max-width: 920px) {
+      :root {
+        --shell-width: 125px;
+        --shell-height: 160px;
+        --prize-width: 85px;
+      }
+
+      .prize.airpods {
+        width: 78px;
+        max-height: 91px;
+      }
+
+      .prize.airpods-pro {
+        width: 75px;
+        max-height: 95px;
+      }
+
+      .stage {
+        height: 390px;
+      }
+
+      .table {
+        height: 215px;
+        bottom: 72px;
+      }
+
+      .game-area {
+        bottom: 98px;
+        height: 210px;
+      }
+
+      .shell {
+        height: 210px;
+      }
+
+      .shell.revealed .cup {
+        transform: translateX(-50%) translateY(-90px);
+      }
+
+      .shell.prize-launch .prize {
+        width: min(48vw, 250px);
+      }
+
+      .shell.prize-launch .prize.airpods {
+        width: min(38vw, 210px);
+      }
+
+      .shell.prize-launch .prize.airpods-pro {
+        width: min(42vw, 230px);
+      }
+    }
+
+    @media (max-width: 560px) {
+      button {
+        padding: 14px 24px;
+        font-size: 16px;
+        min-width: 140px;
+      }
+
+      .status {
+        font-size: 16px;
+      }
+
+      .congrats {
+        top: 70px;
+        white-space: normal;
+        text-align: center;
+        width: 90vw;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="city-bg">
+    <div class="building b1"></div>
+    <div class="building b2"></div>
+    <div class="building b3"></div>
+    <div class="building b4"></div>
+    <div class="building b5"></div>
+    <div class="building b6"></div>
+    <div class="building b7"></div>
+    <div class="building b8"></div>
+    <div class="street-glow"></div>
+    <div class="road"></div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="congrats">Congratulations</div>
+    <div id="confettiLayer"></div>
+  </div>
+
+  <div class="app">
+    <div class="stage">
+      <div class="table"></div>
+
+      <div class="game-area">
+        <div class="shell" data-shell="0">
+          <img class="prize" src="https://www.pngall.com/wp-content/uploads/20/iPhone-17-Pro-Max-Concept-Art-PNG.png" alt="iPhone">
+          <img class="cup" src="https://i.ibb.co/PGk4HXWq/png-klev-club-uo21-p-naperstok-png-14-removebg-preview.png" alt="Shell">
+        </div>
+
+        <div class="shell" data-shell="1">
+          <img class="prize airpods" src="https://theapplewiki.com/images/applewiki/thumb/d/d9/AirPods_Max.png/300px-AirPods_Max.png" alt="AirPods Max">
+          <img class="cup" src="https://i.ibb.co/PGk4HXWq/png-klev-club-uo21-p-naperstok-png-14-removebg-preview.png" alt="Shell">
+        </div>
+
+        <div class="shell" data-shell="2">
+          <img class="prize airpods-pro" src="https://png.pngtree.com/png-vector/20231104/ourmid/pngtree-apple-airpods-pro-png-image_10477533.png" alt="AirPods Pro">
+          <img class="cup" src="https://i.ibb.co/PGk4HXWq/png-klev-club-uo21-p-naperstok-png-14-removebg-preview.png" alt="Shell">
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">Start</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+
+    <div class="status" id="status">Ready</div>
+  </div>
+
+  <script>
+    const shells = Array.from(document.querySelectorAll(".shell"));
+    const startBtn = document.getElementById("startBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const statusEl = document.getElementById("status");
+    const overlay = document.getElementById("overlay");
+    const confettiLayer = document.getElementById("confettiLayer");
+
+    const slots = [18, 50, 82];
+    let order = [0, 1, 2];
+    let isShuffling = false;
+    let canPick = false;
+    let revealed = false;
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function randomShuffle(arr) {
+      const copy = [...arr];
+
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+
+      if (copy.every((v, i) => v === arr[i])) {
+        [copy[0], copy[1]] = [copy[1], copy[0]];
+      }
+
+      return copy;
+    }
+
+    function renderPositions(animated = true) {
+      shells.forEach((shell, index) => {
+        const slotIndex = order[index];
+
+        if (!animated) {
+          shell.style.transition = "none";
+        } else {
+          shell.style.transition = "left 0.55s ease, bottom 0.55s ease, transform 0.35s ease, opacity 0.35s ease";
+        }
+
+        shell.style.left = slots[slotIndex] + "%";
+      });
+
+      if (!animated) {
+        requestAnimationFrame(() => {
+          shells.forEach(shell => {
+            shell.style.transition = "left 0.55s ease, bottom 0.55s ease, transform 0.35s ease, opacity 0.35s ease";
+          });
+        });
+      }
+    }
+
+    function disableShells() {
+      shells.forEach(shell => shell.classList.add("disabled"));
+    }
+
+    function enableShells() {
+      shells.forEach(shell => shell.classList.remove("disabled"));
+    }
+
+    function clearReveal() {
+      shells.forEach(shell => {
+        shell.classList.remove("revealed", "lift", "prize-launch");
+      });
+    }
+
+    function clearConfetti() {
+      confettiLayer.innerHTML = "";
+      overlay.classList.remove("show");
+    }
+
+    function resetGame() {
+      isShuffling = false;
+      canPick = false;
+      revealed = false;
+      order = [0, 1, 2];
+
+      clearReveal();
+      clearConfetti();
+      renderPositions(false);
+      enableShells();
+
+      statusEl.textContent = "Ready";
+      startBtn.disabled = false;
+    }
+
+    async function startGame() {
+      if (isShuffling) return;
+
+      clearReveal();
+      clearConfetti();
+
+      canPick = false;
+      revealed = false;
+      isShuffling = true;
+
+      startBtn.disabled = true;
+      disableShells();
+      statusEl.textContent = "Shuffling...";
+
+      for (let round = 0; round < 5; round++) {
+        shells.forEach(shell => shell.classList.add("lift"));
+
+        order = randomShuffle(order);
+        renderPositions(true);
+
+        await sleep(350);
+
+        shells.forEach(shell => shell.classList.remove("lift"));
+
+        await sleep(120);
+      }
+
+      isShuffling = false;
+      canPick = true;
+
+      enableShells();
+      startBtn.disabled = false;
+      statusEl.textContent = "Pick one";
+    }
+
+    function createConfettiBurst() {
+      confettiLayer.innerHTML = "";
+
+      const colors = [
+        "#ffd54f",
+        "#ff6b6b",
+        "#4dd0e1",
+        "#7c4dff",
+        "#69f0ae",
+        "#ff8a65",
+        "#ffffff"
+      ];
+
+      for (let i = 0; i < 70; i++) {
+        const piece = document.createElement("div");
+
+        piece.className = "confetti";
+
+        const startX = window.innerWidth / 2 + (Math.random() * 140 - 70);
+        const startY = 95 + (Math.random() * 24 - 12);
+        const dx = Math.random() * 900 - 450;
+        const dy = Math.random() * 380 + 120;
+        const rot = Math.random() * 1080 - 540;
+        const sizeW = 8 + Math.random() * 8;
+        const sizeH = 14 + Math.random() * 18;
+        const delay = Math.random() * 0.2;
+        const duration = 1.5 + Math.random() * 1.3;
+
+        piece.style.left = startX + "px";
+        piece.style.top = startY + "px";
+        piece.style.width = sizeW + "px";
+        piece.style.height = sizeH + "px";
+        piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.setProperty("--dx", dx + "px");
+        piece.style.setProperty("--dy", dy + "px");
+        piece.style.setProperty("--rot", rot + "deg");
+        piece.style.animation = `confettiBurst ${duration}s cubic-bezier(0.16, 0.84, 0.44, 1) ${delay}s forwards`;
+
+        confettiLayer.appendChild(piece);
+      }
+    }
+
+    async function revealSequence(selectedShell) {
+      shells.forEach(shell => {
+        shell.classList.add("revealed");
+      });
+
+      statusEl.textContent = "Revealing prizes";
+
+      await sleep(900);
+
+      overlay.classList.add("show");
+      createConfettiBurst();
+
+      await sleep(160);
+
+      selectedShell.classList.add("prize-launch");
+      statusEl.textContent = "Congratulations";
+    }
+
+    shells.forEach(shell => {
+      shell.addEventListener("click", async () => {
+        if (!canPick || isShuffling || revealed) return;
+
+        revealed = true;
+        canPick = false;
+
+        disableShells();
+        startBtn.disabled = true;
+
+        await revealSequence(shell);
+      });
+    });
+
+    startBtn.addEventListener("click", startGame);
+    resetBtn.addEventListener("click", resetGame);
+
+    resetGame();
+  </script>
+</body>
+</html>
